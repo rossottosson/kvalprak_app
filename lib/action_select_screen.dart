@@ -53,7 +53,8 @@ class ActionSelectScreen extends StatelessWidget {
 
     const Color oxbloodRed = Color(0xFF8B0000);
     const Color turquoise = Color(0xFF00AFAB);
-    const Color todoGreen = Color(0xFF2E7D32);
+    // Samma blågrå ton som "Åtgärder" har i webbapplikationen.
+    const Color todoSlate = Color(0xFF5A6478);
     final Color primaryColor = colorScheme.primary;
 
     return Scaffold(
@@ -162,7 +163,7 @@ class ActionSelectScreen extends StatelessWidget {
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 18),
                   textStyle: textTheme.titleLarge?.copyWith(color: Colors.white),
-                  backgroundColor: todoGreen,
+                  backgroundColor: todoSlate,
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () {

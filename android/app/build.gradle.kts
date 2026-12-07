@@ -16,7 +16,10 @@ plugins {
 
 android {
     namespace = "com.orna.vardnaapp"
-    compileSdk = flutter.compileSdkVersion
+    // Google Play kräver att appen byggs mot Android 16 (API 36).
+    // Sätts uttryckligen i stället för flutter.compileSdkVersion, som ger 35
+    // med nuvarande Flutter-version.
+    compileSdk = 36
     ndkVersion = "27.0.12077973"
 
     compileOptions {
@@ -41,7 +44,7 @@ android {
     defaultConfig {
         applicationId = "com.orna.vardnaapp"
         minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }

@@ -14,8 +14,21 @@ class UrlService {
   static const String _apiBaseDomain = "orna.vardna.se";
   static const String _webBaseDomain = "orna.vardna.se";
 
+  // Plockar ut adresskoden ur det användaren skrivit. Många klistrar in hela
+  // adressen, så vi städar bort protokoll, www, domänen och snedstreck.
+  // "https://solgarden.orna.vardna.se/" -> "solgarden"
+  static String normalizeSubdomain(String input) {
+    var s = input.trim().toLowerCase();
+    s = s.replaceFirst(RegExp(r'^[a-z]+://'), ''); // https:// eller http://
+    s = s.split('/').first; // ta bort ev. sökväg
+    s = s.replaceFirst(RegExp(r'^www\.'), '');
+    s = s.replaceFirst(RegExp(r'\.' + RegExp.escape(_apiBaseDomain) + r'$'), '');
+    s = s.split('.').first; // om något annat domänsuffix skrevs in
+    return s.trim();
+  }
+
   static Future<Clinic?> validateAndGetClinic(String subdomain) async {
-    final cleanSubdomain = subdomain.trim().toLowerCase();
+    final cleanSubdomain = normalizeSubdomain(subdomain);
     if (cleanSubdomain.isEmpty) {
       return null;
     }

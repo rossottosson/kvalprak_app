@@ -25,7 +25,7 @@ class _ClinicSelectionScreenState extends State<ClinicSelectionScreen> {
     if (userInput.isEmpty) {
       if (mounted) {
         setState(() {
-          _feedbackMessage = "Vänligen ange din kliniks unika webbadress.";
+          _feedbackMessage = "Ange din verksamhets adresskod för att fortsätta.";
         });
       }
       return;
@@ -59,7 +59,11 @@ class _ClinicSelectionScreenState extends State<ClinicSelectionScreen> {
     } else {
       setState(() {
         _isLoading = false;
-        _feedbackMessage = "Kunde inte hitta någon klinik med den adressen. Kontrollera stavningen och försök igen.";
+        final angivenKod = UrlService.normalizeSubdomain(userInput);
+        _feedbackMessage =
+            "Kunde inte hitta någon verksamhet med adresskoden \"$angivenKod\".\n"
+            "Kontrollera adressen ni använder när ni loggar in på datorn, "
+            "eller fråga er administratör.";
       });
     }
   }
@@ -76,7 +80,7 @@ class _ClinicSelectionScreenState extends State<ClinicSelectionScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Anslut till din klinik'),
+        title: const Text('Hitta din verksamhet'),
         automaticallyImplyLeading: false,
       ),
       body: GestureDetector(
@@ -92,18 +96,66 @@ class _ClinicSelectionScreenState extends State<ClinicSelectionScreen> {
               ),
               const SizedBox(height: 30),
               Text(
-                'Ange din kliniks unika webbadress-prefix (t.ex. "klinik" för klinik.orna.vardna.se).',
+                'Ange den första delen av webbadressen du har fått från Vårdna.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.titleMedium?.copyWith(height: 1.4),
               ),
-              const SizedBox(height: 30),
+              const SizedBox(height: 20),
+              // Exemplet visar mönstret: hela adressen och vilken del man skriver.
+              Container(
+                padding: const EdgeInsets.all(16.0),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(12.0),
+                  border: Border.all(color: Colors.grey.shade300),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Exempel', style: theme.textTheme.labelLarge?.copyWith(color: Colors.grey[700])),
+                    const SizedBox(height: 8),
+                    Text.rich(
+                      TextSpan(
+                        style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
+                        children: [
+                          const TextSpan(text: 'Har du adressen\n'),
+                          TextSpan(
+                            text: 'solgården',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                          const TextSpan(
+                            text: '.orna.vardna.se\n',
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                          const TextSpan(text: 'skriver du '),
+                          TextSpan(
+                            text: 'solgården',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 25),
               TextField(
                 controller: _clinicInputController,
                 focusNode: _clinicInputFocusNode,
                 autofocus: true,
+                autocorrect: false,
+                textCapitalization: TextCapitalization.none,
                 decoration: InputDecoration(
-                  labelText: 'Klinikens webbadress',
-                  hintText: 't.ex. klinik',
+                  labelText: 'Din verksamhets adresskod',
+                  // Visar resten av adressen så det syns att man bara fyller i första delen.
+                  suffixText: '.orna.vardna.se',
+                  suffixStyle: TextStyle(color: Colors.grey[600]),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12.0),
                   ),

@@ -91,6 +91,31 @@ class AuthService {
     return await _storage.read(key: _userEmailKey);
   }
 
+  // Läser ut inloggad användares id ur JWT-token (används t.ex. för att visa
+  // "Mina uppgifter").
+  Future<String?> getCurrentUserId() async {
+    final token = await _storage.read(key: _tokenKey);
+    if (token == null || token.isEmpty) return null;
+    try {
+      final parts = token.split('.');
+      if (parts.length < 2) return null;
+      String payload = parts[1];
+      switch (payload.length % 4) {
+        case 2:
+          payload += '==';
+          break;
+        case 3:
+          payload += '=';
+          break;
+      }
+      final data = json.decode(utf8.decode(base64Url.decode(payload)));
+      return data['data']?['user_id'] as String?;
+    } catch (e) {
+      debugPrint('Kunde inte läsa user_id ur token: $e');
+      return null;
+    }
+  }
+
   Future<String?> getSavedEmail() async {
     return await _storage.read(key: _emailKey);
   }
