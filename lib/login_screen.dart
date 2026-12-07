@@ -1,6 +1,7 @@
 // lib/login_screen.dart
 
 import 'package:flutter/material.dart';
+import 'package:kvalprak_app/providers/session_data.dart';
 import 'package:kvalprak_app/models/login_result.dart';
 import 'package:kvalprak_app/services/auth_service.dart';
 import 'package:kvalprak_app/action_select_screen.dart';
@@ -57,6 +58,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
     switch (result.status) {
       case LoginResultStatus.success:
+        // Inget från en tidigare inloggning får följa med till den här.
+        clearSessionData(context);
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const ActionSelectScreen()),
         );
@@ -97,6 +100,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _goBackToClinicSelection() async {
     await _authService.logout();
     if (mounted) {
+      clearSessionData(context);
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (context) => const ClinicSelectionScreen()),
         (Route<dynamic> route) => false,

@@ -63,6 +63,42 @@ class TodoProvider with ChangeNotifier {
   String? _searchError;
   String? get searchError => _searchError;
 
+  // Ändringar (skapa, spara, radera ...) ska aldrig krascha tyst. Går anropet
+  // inte fram returneras false så att skärmen visar ett felmeddelande.
+  // Utgången session skickas vidare så att användaren hamnar på inloggningen.
+  Future<bool> _guard(Future<bool> Function() action) async {
+    try {
+      return await action();
+    } on SessionExpiredException {
+      rethrow;
+    } catch (e) {
+      debugPrint('Ändringen kunde inte genomföras: $e');
+      return false;
+    }
+  }
+
+  // Tömmer allt som hämtats, så att inget ligger kvar till nästa användare.
+  void reset() {
+    _lists = [];
+    _listsError = null;
+    _items = [];
+    _itemsError = null;
+    _currentListId = null;
+    _archivedItems = [];
+    _archivedError = null;
+    for (final t in TodoOverviewType.values) {
+      _overviews[t] = [];
+    }
+    _overviewLoading.clear();
+    _overviewError.clear();
+    _searchResults = [];
+    _searchError = null;
+    _isSearching = false;
+    _openCount.clear();
+    _doneCount.clear();
+    notifyListeners();
+  }
+
   // ================= LISTOR =================
 
   Future<void> fetchLists() async {
@@ -88,13 +124,13 @@ class TodoProvider with ChangeNotifier {
     String repeatType = 'none',
     String? repeatValue,
   }) async {
-    final success = await _service.createList(
+    final success = await _guard(() => _service.createList(
       name: name,
       description: description,
       finishDate: finishDate,
       repeatType: repeatType,
       repeatValue: repeatValue,
-    );
+    ));
     if (success) await fetchLists();
     return success;
   }
@@ -107,20 +143,20 @@ class TodoProvider with ChangeNotifier {
     String repeatType = 'none',
     String? repeatValue,
   }) async {
-    final success = await _service.updateList(
+    final success = await _guard(() => _service.updateList(
       id: id,
       name: name,
       description: description,
       finishDate: finishDate,
       repeatType: repeatType,
       repeatValue: repeatValue,
-    );
+    ));
     if (success) await fetchLists();
     return success;
   }
 
   Future<bool> deleteList(String id) async {
-    final success = await _service.deleteList(id);
+    final success = await _guard(() => _service.deleteList(id));
     if (success) {
       _lists.removeWhere((l) => l.id == id);
       notifyListeners();
@@ -158,7 +194,7 @@ class TodoProvider with ChangeNotifier {
     String? responsibleUserId,
   }) async {
     if (_currentListId == null) return false;
-    final success = await _service.createItem(
+    final success = await _guard(() => _service.createItem(
       listId: _currentListId!,
       name: name,
       description: description,
@@ -167,7 +203,7 @@ class TodoProvider with ChangeNotifier {
       status: status,
       comments: comments,
       responsibleUserId: responsibleUserId,
-    );
+    ));
     if (success) await fetchItems(_currentListId!);
     return success;
   }
@@ -182,7 +218,7 @@ class TodoProvider with ChangeNotifier {
     String? finishDate,
     String? responsibleUserId,
   }) async {
-    final success = await _service.updateItem(
+    final success = await _guard(() => _service.updateItem(
       id: id,
       name: name,
       description: description,
@@ -191,13 +227,13 @@ class TodoProvider with ChangeNotifier {
       comments: comments,
       finishDate: finishDate,
       responsibleUserId: responsibleUserId,
-    );
+    ));
     if (success && _currentListId != null) await fetchItems(_currentListId!);
     return success;
   }
 
   Future<bool> deleteItem(String id) async {
-    final success = await _service.deleteItem(id);
+    final success = await _guard(() => _service.deleteItem(id));
     if (success) {
       _items.removeWhere((i) => i.id == id);
       notifyListeners();
@@ -206,7 +242,7 @@ class TodoProvider with ChangeNotifier {
   }
 
   Future<bool> archiveItem(String id) async {
-    final success = await _service.archiveItem(id);
+    final success = await _guard(() => _service.archiveItem(id));
     if (success) {
       // Arkiverade items ska inte visas bland de aktiva.
       _items.removeWhere((i) => i.id == id);
@@ -234,7 +270,7 @@ class TodoProvider with ChangeNotifier {
 
   // Återställer en arkiverad uppgift så den dyker upp bland de aktiva igen.
   Future<bool> unarchiveItem(String id) async {
-    final success = await _service.unarchiveItem(id);
+    final success = await _guard(() => _service.unarchiveItem(id));
     if (success) {
       _archivedItems.removeWhere((i) => i.id == id);
       notifyListeners();

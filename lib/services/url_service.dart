@@ -39,7 +39,7 @@ class UrlService {
 
     try {
       // ÄNDRING: Använd http.get för att få ett svar med innehåll.
-      final response = await http.get(url);
+      final response = await http.get(url).timeout(const Duration(seconds: 20));
 
       // ÄNDRING: En lyckad validering är nu enbart status 200.
       if (response.statusCode == 200) {

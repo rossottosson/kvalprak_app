@@ -8,6 +8,7 @@ import 'package:kvalprak_app/screens/main_menus_screen.dart';
 import 'package:kvalprak_app/screens/todo_lists_screen.dart';
 import 'package:kvalprak_app/services/auth_service.dart'; // Ny import
 import 'package:kvalprak_app/services/url_service.dart';
+import 'package:kvalprak_app/providers/session_data.dart';
 import 'package:kvalprak_app/screens/clinic_selection_screen.dart';
 
 class ActionSelectScreen extends StatelessWidget {
@@ -38,6 +39,8 @@ class ActionSelectScreen extends StatelessWidget {
     if (confirm == true && context.mounted) {
       // ANVÄND DEN KONSEKVENTA LOGOUT-METODEN
       await AuthService().logout();
+      if (!context.mounted) return;
+      clearSessionData(context);
 
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (context) => const ClinicSelectionScreen()),

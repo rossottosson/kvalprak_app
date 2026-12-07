@@ -125,4 +125,18 @@ class DocumentProvider with ChangeNotifier {
     _error = null;
     notifyListeners();
   }
+
+  // Tömmer allt som hämtats, så att inget ligger kvar till nästa användare.
+  void reset() {
+    _mainMenus = [];
+    _menuItems = [];
+    _searchResults = [];
+    _isSearching = false;
+    _currentMainMenuId = null;
+    _documentDetail = null;
+    _isLoading = false;
+    _error = null;
+    _detailError = null;
+    notifyListeners();
+  }
 }

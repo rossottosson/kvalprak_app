@@ -1,210 +1,93 @@
 // lib/services/api_service.dart
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:kvalprak_app/services/auth_service.dart';
 import 'package:kvalprak_app/services/exceptions.dart';
 
 class ApiService {
+  // Så länge väntar appen på svar innan den ger upp och visar ett fel.
+  static const Duration defaultTimeout = Duration(seconds: 30);
+
   final AuthService _authService = AuthService();
 
-  // Smart GET-metod
-  Future<http.Response> get(Uri url) async {
-    String? token = await _authService.getToken();
-    
-    // 1. Gör det första anropet (Tog bort Accept-headern för att matcha originalet)
-    var response = await http.get(
-      url, 
-      headers: {
-        'Authorization': 'Bearer $token', 
-      }
-    );
+  // Gemensam väg för alla anrop: skickar med token, ger upp efter en tidsgräns
+  // och förnyar sessionen osynligt en gång om servern svarar 401.
+  Future<http.Response> _send(
+    Future<http.Response> Function(String? token) request, {
+    Duration timeout = defaultTimeout,
+    bool expectJson = true,
+  }) async {
+    try {
+      var response = await request(await _authService.getToken()).timeout(timeout);
 
-    // 2. Om token har gått ut, försök förnya osynligt
-    if (response.statusCode == 401) {
-      debugPrint('Token gick ut under användning! Försöker förnya osynligt i bakgrunden...');
+      if (response.statusCode == 401) {
+        debugPrint('Token gick ut under användning! Försöker förnya osynligt i bakgrunden...');
+        final newToken = await _authService.trySilentRefreshToken();
+        if (newToken == null) throw SessionExpiredException();
 
-      String? newToken = await _authService.trySilentRefreshToken();
+        response = await request(newToken).timeout(timeout);
 
-      if (newToken != null) {
-        debugPrint('Session förnyad i smyg! Gör om anropet direkt med ny nyckel...');
-        
-        // Uppdatera response med det nya anropet
-        response = await http.get(
-          url, 
-          headers: {
-            'Authorization': 'Bearer $newToken', 
-          }
-        );
-
-        // HÄR ÄR FIXEN FÖR ZOMBIE-SESSIONEN:
-        // Om servern FORTFARANDE säger 401 med den helt nya nyckeln,
-        // då vägrar servern prata med oss. Kasta ut användaren till login!
+        // Nekas även den nya nyckeln vägrar servern prata med oss, och
+        // användaren måste logga in igen.
         if (response.statusCode == 401) {
           debugPrint('Den nya nyckeln nekades också! Kasta ut till login.');
           throw SessionExpiredException();
         }
-      } else {
-        // Förnyelsen misslyckades helt - kasta ut användaren
-        throw SessionExpiredException();
       }
-    }
 
-    // 3. Validera att vi faktiskt fick JSON om servern säger OK
-    if (response.statusCode == 200) {
-      try {
-        json.decode(response.body);
-      } catch (e) {
-        throw Exception("Servern skickade ett ogiltigt svar (Inte JSON).");
+      if (expectJson && response.statusCode == 200) {
+        try {
+          json.decode(response.body);
+        } catch (e) {
+          throw Exception("Servern skickade ett ogiltigt svar (Inte JSON).");
+        }
       }
-    }
 
-    return response;
+      return response;
+    } on TimeoutException {
+      throw NetworkException();
+    } on SocketException {
+      throw NetworkException();
+    } on http.ClientException {
+      throw NetworkException();
+    }
   }
 
-  // Smart POST-metod (för när du ska skicka in formulär/data)
-  Future<http.Response> post(Uri url, {Map<String, dynamic>? body}) async {
-    String? token = await _authService.getToken();
-
-    var response = await http.post(
-      url,
-      headers: {
-        'Content-Type': 'application/json',
+  Map<String, String> _headers(String? token, {bool json = true}) => {
+        if (json) 'Content-Type': 'application/json',
         'Authorization': 'Bearer $token',
-      },
-      body: body != null ? json.encode(body) : null,
-    );
+      };
 
-    if (response.statusCode == 401) {
-      debugPrint('Token gick ut vid POST! Försöker förnya osynligt...');
-      
-      String? newToken = await _authService.trySilentRefreshToken();
-
-      if (newToken != null) {
-        response = await http.post(
-          url, 
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer $newToken',
-          },
-          body: body != null ? json.encode(body) : null,
-        );
-
-        // HÄR ÄR SÄKERHETSSPÄRREN IGEN:
-        if (response.statusCode == 401) {
-          debugPrint('Den nya nyckeln nekades vid POST! Kasta ut till login.');
-          throw SessionExpiredException();
-        }
-      } else {
-        throw SessionExpiredException();    
-      }
-    }
-
-    if (response.statusCode == 200) {
-      try {
-        json.decode(response.body);
-      } catch (e) {
-        throw Exception("Servern skickade ett ogiltigt svar (Inte JSON).");
-      }
-    }
-
-    return response;
+  Future<http.Response> get(Uri url) {
+    return _send((token) => http.get(url, headers: _headers(token, json: false)));
   }
 
-  // Smart PUT-metod (för att uppdatera befintlig data)
-  Future<http.Response> put(Uri url, {Map<String, dynamic>? body}) async {
-    String? token = await _authService.getToken();
-
-    var response = await http.put(
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: body != null ? json.encode(body) : null,
+  // Hämtar en fil (t.ex. en bilaga). Svaret är inte JSON och stora filer får
+  // längre tid på sig.
+  Future<http.Response> getFile(Uri url, {Duration timeout = const Duration(seconds: 60)}) {
+    return _send(
+      (token) => http.get(url, headers: _headers(token, json: false)),
+      timeout: timeout,
+      expectJson: false,
     );
-
-    if (response.statusCode == 401) {
-      debugPrint('Token gick ut vid PUT! Försöker förnya osynligt...');
-
-      String? newToken = await _authService.trySilentRefreshToken();
-
-      if (newToken != null) {
-        response = await http.put(
-          url,
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer $newToken',
-          },
-          body: body != null ? json.encode(body) : null,
-        );
-
-        if (response.statusCode == 401) {
-          debugPrint('Den nya nyckeln nekades vid PUT! Kasta ut till login.');
-          throw SessionExpiredException();
-        }
-      } else {
-        throw SessionExpiredException();
-      }
-    }
-
-    if (response.statusCode == 200) {
-      try {
-        json.decode(response.body);
-      } catch (e) {
-        throw Exception("Servern skickade ett ogiltigt svar (Inte JSON).");
-      }
-    }
-
-    return response;
   }
 
-  // Smart DELETE-metod (för att radera data)
-  Future<http.Response> delete(Uri url, {Map<String, dynamic>? body}) async {
-    String? token = await _authService.getToken();
+  Future<http.Response> post(Uri url, {Map<String, dynamic>? body}) {
+    final encoded = body != null ? json.encode(body) : null;
+    return _send((token) => http.post(url, headers: _headers(token), body: encoded));
+  }
 
-    var response = await http.delete(
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: body != null ? json.encode(body) : null,
-    );
+  Future<http.Response> put(Uri url, {Map<String, dynamic>? body}) {
+    final encoded = body != null ? json.encode(body) : null;
+    return _send((token) => http.put(url, headers: _headers(token), body: encoded));
+  }
 
-    if (response.statusCode == 401) {
-      debugPrint('Token gick ut vid DELETE! Försöker förnya osynligt...');
-
-      String? newToken = await _authService.trySilentRefreshToken();
-
-      if (newToken != null) {
-        response = await http.delete(
-          url,
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer $newToken',
-          },
-          body: body != null ? json.encode(body) : null,
-        );
-
-        if (response.statusCode == 401) {
-          debugPrint('Den nya nyckeln nekades vid DELETE! Kasta ut till login.');
-          throw SessionExpiredException();
-        }
-      } else {
-        throw SessionExpiredException();
-      }
-    }
-
-    if (response.statusCode == 200) {
-      try {
-        json.decode(response.body);
-      } catch (e) {
-        throw Exception("Servern skickade ett ogiltigt svar (Inte JSON).");
-      }
-    }
-
-    return response;
+  Future<http.Response> delete(Uri url, {Map<String, dynamic>? body}) {
+    final encoded = body != null ? json.encode(body) : null;
+    return _send((token) => http.delete(url, headers: _headers(token), body: encoded));
   }
 }

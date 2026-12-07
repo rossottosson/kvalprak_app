@@ -42,7 +42,7 @@ class AuthService {
         url,
         headers: {'Content-Type': 'application/json'},
         body: json.encode(body),
-      );
+      ).timeout(const Duration(seconds: 30));
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -157,7 +157,15 @@ class AuthService {
     return token != null && token.isNotEmpty;
   }
 
-  Future<String?> trySilentRefreshToken() async {
+  // Pågående förnyelse. Flera anrop som får 401 samtidigt delar på samma
+  // förnyelse, annars kan den andra misslyckas och logga ut användaren.
+  static Future<String?>? _refreshInFlight;
+
+  Future<String?> trySilentRefreshToken() {
+    return _refreshInFlight ??= _refreshToken().whenComplete(() => _refreshInFlight = null);
+  }
+
+  Future<String?> _refreshToken() async {
     // E-posten från senaste inloggningen sparas alltid, oavsett "Kom ihåg mig".
     // Den sparade inloggnings-e-posten används i första hand om den finns.
     final email = await getSavedEmail() ?? await _storage.read(key: _userEmailKey);
@@ -180,7 +188,7 @@ class AuthService {
           'refresh_token': refreshToken, 
           'login_email': email,           
         }),
-      );
+      ).timeout(const Duration(seconds: 30));
 
       debugPrint('--- RAW REFRESH RESPONSE ---');
       debugPrint('Status: ${response.statusCode}');

@@ -110,4 +110,15 @@ class ChecklistProvider with ChangeNotifier {
     _submitError = null;
     notifyListeners();
   }
+
+  // Tömmer allt som hämtats, så att inget ligger kvar till nästa användare.
+  void reset() {
+    _checklists = [];
+    _currentPageData = null;
+    _submissions = [];
+    _isLoading = false;
+    _error = null;
+    _submitError = null;
+    notifyListeners();
+  }
 }

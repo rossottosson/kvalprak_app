@@ -9,6 +9,7 @@ import 'package:kvalprak_app/services/url_service.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:kvalprak_app/services/api_service.dart'; 
 import 'package:kvalprak_app/services/auth_service.dart';
+import 'package:kvalprak_app/services/exceptions.dart';
 
 void logLong(String text, {int chunkSize = 800}) {
   final pattern = RegExp('.{1,$chunkSize}', dotAll: true);
@@ -20,6 +21,10 @@ void logLong(String text, {int chunkSize = 800}) {
 class DeviationService {
   final ApiService _apiService = ApiService();
   final AuthService _authService = AuthService();
+
+  // Bilder kan vara stora och uppkopplingen långsam, så uppladdning får
+  // längre tid på sig än vanliga anrop.
+  static const Duration _uploadTimeout = Duration(seconds: 120);
 
   Future<DeviationFormData> getDeviationFields({int page = 1}) async {
     final apiHost = await UrlService.getApiHost();
@@ -64,7 +69,7 @@ class DeviationService {
     request.files.add(await http.MultipartFile.fromPath('file', file.path, filename: file.name));
 
     try {
-      var response = await request.send();
+      var response = await request.send().timeout(_uploadTimeout);
       
       if (response.statusCode == 401) {
         debugPrint('Token gick ut vid filuppladdning. Försöker förnya osynligt...');
@@ -81,10 +86,10 @@ class DeviationService {
           newRequest.fields['id'] = deviationId;
           newRequest.files.add(await http.MultipartFile.fromPath('file', file.path, filename: file.name));
           
-          response = await newRequest.send();
+          response = await newRequest.send().timeout(_uploadTimeout);
         } else {
           // Om refresh misslyckas helt, kasta ett fel så appen kan logga ut
-          throw Exception("Session expired during upload");
+          throw SessionExpiredException();
         }
       }
 

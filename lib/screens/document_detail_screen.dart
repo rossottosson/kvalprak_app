@@ -2,13 +2,12 @@
 
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:kvalprak_app/providers/document_provider.dart';
 import 'package:kvalprak_app/models/document_models.dart';
-import 'package:kvalprak_app/services/auth_service.dart';
+import 'package:kvalprak_app/services/api_service.dart';
 import 'package:kvalprak_app/login_screen.dart';
 import 'package:kvalprak_app/services/exceptions.dart';
 
@@ -73,11 +72,8 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen> {
     final url = Uri.parse('$baseUrl/${att.id}${att.fileExt}');
 
     try {
-      final token = await AuthService().getToken();
-      final response = await http.get(
-        url,
-        headers: {if (token != null) 'Authorization': 'Bearer $token'},
-      ).timeout(const Duration(seconds: 60));
+      // Går via ApiService så att sessionen förnyas om den hunnit löpa ut.
+      final response = await ApiService().getFile(url);
 
       if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
         throw Exception('Servern svarade ${response.statusCode}');
@@ -101,6 +97,8 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen> {
           _showError('Kunde inte öppna dokumentet.', att, baseUrl);
         }
       }
+    } on SessionExpiredException {
+      _handleSessionExpired();
     } catch (e) {
       debugPrint('Kunde inte hämta bilagan: $e');
       if (!mounted) return;
