@@ -86,7 +86,17 @@ class _ChecklistDetailScreenState extends State<ChecklistDetailScreen> {
   }
 
   Future<void> _submitChecklist() async {
-    if (!_formKey.currentState!.validate()) {
+    final invalidFields = _formKey.currentState!.validateGranularly();
+    if (invalidFields.isNotEmpty) {
+      // Rulla fram det första fältet som saknar svar så att det syns.
+      final firstInvalid = invalidFields.first.context;
+      if (firstInvalid.mounted) {
+        Scrollable.ensureVisible(
+          firstInvalid,
+          duration: const Duration(milliseconds: 300),
+          alignment: 0.1,
+        );
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Vänligen fyll i alla obligatoriska fält.'),
@@ -116,7 +126,7 @@ class _ChecklistDetailScreenState extends State<ChecklistDetailScreen> {
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Kunde inte skicka in checklistan: ${provider.error ?? 'Okänt fel'}'),
+              content: Text('Kunde inte skicka in checklistan: ${provider.submitError ?? 'Okänt fel'}'),
               backgroundColor: Colors.red,
             ),
           );
@@ -193,7 +203,7 @@ class _ChecklistDetailScreenState extends State<ChecklistDetailScreen> {
     if (provider.isLoading && provider.currentPageData == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (provider.error != null) {
+    if (provider.error != null && provider.currentPageData == null) {
       return Center(child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Text('Fel: ${provider.error}', style: const TextStyle(color: Colors.red)),
@@ -207,13 +217,16 @@ class _ChecklistDetailScreenState extends State<ChecklistDetailScreen> {
     final headings = questions.where((q) => q.parentId == null).toList();
     headings.sort((a, b) => a.sort.compareTo(b.sort));
 
+    // Alla frågor byggs på en gång (inte bara de som syns). Då behåller
+    // textfälten sitt innehåll när man scrollar, och obligatoriska fält
+    // utanför skärmen kontrolleras också vid inskick.
     return Form(
       key: _formKey,
-      child: ListView.builder(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 80),
-        itemCount: headings.length,
-        itemBuilder: (context, index) {
-          final heading = headings[index];
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: headings.map<Widget>((heading) {
 
           if (heading.type == 'heading') {
             final subQuestions = questions
@@ -237,7 +250,8 @@ class _ChecklistDetailScreenState extends State<ChecklistDetailScreen> {
             );
           }
           return _buildQuestionWidget(heading);
-        },
+          }).toList(),
+        ),
       ),
     );
   }
@@ -421,6 +435,8 @@ class _ChecklistDetailScreenState extends State<ChecklistDetailScreen> {
       case 'text':
       case 'text_wysiwyg':
         content = TextFormField(
+          key: ValueKey('text_${question.questionId}'),
+          initialValue: _answers[question.questionId] as String?,
           decoration: InputDecoration(
             labelText: '${question.text}${isRequired ? " *" : ""}',
             hintText: question.description.isNotEmpty ? question.description : null,

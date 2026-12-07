@@ -26,6 +26,11 @@ class ChecklistProvider with ChangeNotifier {
   String? _error;
   String? get error => _error;
 
+  // Fel vid inskick hålls isär från laddningsfel, så att formuläret (och det
+  // användaren fyllt i) står kvar om inskicket misslyckas.
+  String? _submitError;
+  String? get submitError => _submitError;
+
   // Hämtar listan med alla tillgängliga checklistor
   Future<void> fetchChecklists() async {
     _isLoading = true;
@@ -64,13 +69,14 @@ class ChecklistProvider with ChangeNotifier {
   // Skickar in svaren för en checklista
   Future<bool> submitAnswers(String pageId, Map<String, dynamic> answers) async {
     _isLoading = true;
+    _submitError = null;
     notifyListeners();
 
     try {
       final surveyId = await _checklistService.submitChecklist(pageId, answers);
       return surveyId != null;
     } catch (e) {
-      _error = e.toString();
+      _submitError = e.toString();
       if (e is SessionExpiredException) rethrow;
       return false;
     } finally {
@@ -101,6 +107,7 @@ class ChecklistProvider with ChangeNotifier {
   void clearCurrentPage() {
     _currentPageData = null;
     _error = null;
+    _submitError = null;
     notifyListeners();
   }
 }

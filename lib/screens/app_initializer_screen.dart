@@ -40,13 +40,22 @@ class _AppInitializerScreenState extends State<AppInitializerScreen> {
 
     bool hasToken = await _authService.hasSavedRefreshToken();
 
+    // Utan "Kom ihåg mig" ska ingen kunna komma in utan lösenord, så en
+    // kvarlämnad session raderas i stället för att låsas upp.
+    if (hasToken && !await _authService.isRememberMeEnabled()) {
+      await _authService.clearSession();
+      hasToken = false;
+    }
+
     // 2. Finns det en sparad session att försöka återuppliva?
     if (hasToken) {
       bool didAuthenticate = false;
       try {
         didAuthenticate = await _localAuth.authenticate(
           localizedReason: 'Lås upp Vårdna',
-          options: const AuthenticationOptions(biometricOnly: true, stickyAuth: true),
+          // Telefonens kod eller mönster fungerar som reserv när Face ID /
+          // fingeravtryck saknas eller misslyckas.
+          options: const AuthenticationOptions(biometricOnly: false, stickyAuth: true),
         );
       } catch (e) {
         debugPrint('Face ID avbröts eller misslyckades: $e');

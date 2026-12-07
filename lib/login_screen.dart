@@ -30,13 +30,13 @@ class _LoginScreenState extends State<LoginScreen> {
   }
   
   Future<void> _loadSavedCredentials() async {
+    // Bara e-posten fylls i. Lösenordet sparas inte längre på enheten.
+    await _authService.deleteLegacySavedPassword();
     final savedEmail = await _authService.getSavedEmail();
-    final savedPassword = await _authService.getSavedPassword();
 
-    if (savedEmail != null && savedPassword != null) {
+    if (savedEmail != null) {
       if (!mounted) return;
       _emailController.text = savedEmail;
-      _passwordController.text = savedPassword;
       _rememberMe = true;
       setState(() {});
     }

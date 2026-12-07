@@ -1,5 +1,6 @@
 package com.orna.vardnaapp
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// local_auth (fingeravtryck/ansiktslås) kräver FlutterFragmentActivity.
+class MainActivity : FlutterFragmentActivity()

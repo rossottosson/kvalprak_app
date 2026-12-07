@@ -23,6 +23,7 @@ class AuthService {
   static const String _passwordKey = 'saved_password';
   static const String _userNameKey = 'user_name';
   static const String _userEmailKey = 'user_email';
+  static const String _rememberMeKey = 'remember_me';
 
   Future<LoginResult> login(String email, String password, {String? otp, bool rememberMe = false}) async {
     try {
@@ -51,11 +52,14 @@ class AuthService {
         await _storage.write(key: _userNameKey, value: data['name']);
         await _storage.write(key: _userEmailKey, value: data['email']);
 
+        // "Kom ihåg mig" sparar bara e-posten. Lösenordet sparas aldrig på
+        // enheten; ett lösenord som sparats av en äldre version raderas.
+        await _storage.delete(key: _passwordKey);
+        await _storage.write(key: _rememberMeKey, value: rememberMe ? 'true' : 'false');
         if (rememberMe) {
           await _storage.write(key: _emailKey, value: email);
-          await _storage.write(key: _passwordKey, value: password);
         } else {
-          await _clearSavedCredentials();
+          await _storage.delete(key: _emailKey);
         }
         return LoginResult(status: LoginResultStatus.success);
       } else if (response.statusCode == 401) {
@@ -80,7 +84,7 @@ class AuthService {
     await _storage.delete(key: _userEmailKey);
 
     await UrlService.clearSelectedClinic();
-    debugPrint('Användare utloggad. Session raderad, men sparade credentials bevarade.');
+    debugPrint('Användare utloggad. Session raderad, sparad e-post bevarad.');
   }
 
   Future<String?> getCurrentUserName() async {
@@ -120,12 +124,27 @@ class AuthService {
     return await _storage.read(key: _emailKey);
   }
 
-  Future<String?> getSavedPassword() async {
-    return await _storage.read(key: _passwordKey);
+  // Styr om appen får logga in automatiskt vid start (efter Face ID eller
+  // telefonens kod). Utan "Kom ihåg mig" krävs lösenord vid varje start,
+  // vilket är rätt val på en delad enhet.
+  Future<bool> isRememberMeEnabled() async {
+    final flag = await _storage.read(key: _rememberMeKey);
+    if (flag != null) return flag == 'true';
+    // Inloggningar från äldre versioner saknar flaggan. Där sparades
+    // e-posten bara när "Kom ihåg mig" var ikryssad.
+    return await getSavedEmail() != null;
   }
 
-  Future<void> _clearSavedCredentials() async {
-    await _storage.delete(key: _emailKey);
+  // Raderar den sparade sessionen utan att glömma vald klinik.
+  Future<void> clearSession() async {
+    await _storage.delete(key: _tokenKey);
+    await _storage.delete(key: _refreshTokenKey);
+    await _storage.delete(key: _userNameKey);
+    await _storage.delete(key: _userEmailKey);
+  }
+
+  // Raderar lösenord som sparats av äldre versioner av appen.
+  Future<void> deleteLegacySavedPassword() async {
     await _storage.delete(key: _passwordKey);
   }
 
@@ -139,7 +158,9 @@ class AuthService {
   }
 
   Future<String?> trySilentRefreshToken() async {
-    final email = await getSavedEmail();
+    // E-posten från senaste inloggningen sparas alltid, oavsett "Kom ihåg mig".
+    // Den sparade inloggnings-e-posten används i första hand om den finns.
+    final email = await getSavedEmail() ?? await _storage.read(key: _userEmailKey);
     final refreshToken = await _storage.read(key: _refreshTokenKey);
     final currentToken = await _storage.read(key: _tokenKey); 
     

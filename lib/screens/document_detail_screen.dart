@@ -203,12 +203,12 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen> {
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (provider.error != null) {
+    if (provider.detailError != null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(20.0),
           child: Text(
-            'Kunde inte ladda dokument:\n${provider.error}',
+            'Kunde inte ladda dokument:\n${provider.detailError}',
             textAlign: TextAlign.center,
             style: textTheme.titleMedium?.copyWith(color: Colors.red),
           ),

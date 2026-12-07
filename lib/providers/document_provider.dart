@@ -30,6 +30,11 @@ class DocumentProvider with ChangeNotifier {
   String? _error;
   String? get error => _error;
 
+  // Fel för ett enskilt dokument hålls isär från fel för mapparna, så att ett
+  // dokument som inte går att ladda inte låser resten av dokumentdelen.
+  String? _detailError;
+  String? get detailError => _detailError;
+
   Future<void> fetchMainMenus() async {
     _isLoading = true;
     _error = null;
@@ -48,6 +53,10 @@ class DocumentProvider with ChangeNotifier {
 
   Future<void> fetchMenuStructure(String menuId) async {
     if (_currentMainMenuId == menuId && _menuItems.isNotEmpty) {
+      if (_error != null) {
+        _error = null;
+        notifyListeners();
+      }
       return;
     }
 
@@ -69,14 +78,14 @@ class DocumentProvider with ChangeNotifier {
 
   Future<void> fetchDocumentDetails(String documentId) async {
     _isLoading = true;
-    _error = null;
+    _detailError = null;
     _documentDetail = null;
     notifyListeners();
 
     try {
       _documentDetail = await _documentService.getDocumentDetails(documentId);
     } catch (e) {
-      _error = e.toString();
+      _detailError = e.toString();
       if (e is SessionExpiredException) rethrow;
     } finally {
       _isLoading = false;
